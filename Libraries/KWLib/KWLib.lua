@@ -10,7 +10,7 @@ local KWLIB = {}
 -- do not use kwlib.general:createCircularBuffer(...), because then kwlib.general will be put into self instead of kwlib itself
 
 KWLIB.VERSION_MAJOR = "2"
-KWLIB.VERSION_MINOR = "2"
+KWLIB.VERSION_MINOR = "3"
 
 function KWLIB.version(self)
     return self.VERSION_MAJOR .. "." .. self.VERSION_MINOR
@@ -230,6 +230,12 @@ function KWLIB.strings.splitString(self, stringToSplit, delimiter)
         table.insert(substrings, substring)
     end
     return substrings
+end
+
+function KWLIB.strings.trim(self, stringToTrim)
+    while string.sub(stringToTrim, 1, 1) == " "     do stringToTrim = string.sub(stringToTrim, 2, -1) end
+    while string.sub(stringToTrim, -1, -1) == " "   do stringToTrim = string.sub(stringToTrim, 1, -2) end
+    return stringToTrim
 end
 
 -- function to split a given string to multiple strings with a given maximum width

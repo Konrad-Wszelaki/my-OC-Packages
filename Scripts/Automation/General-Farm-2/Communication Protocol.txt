@@ -1,0 +1,170 @@
+Ports used:
+General communication - 1
+Wake-up calls: - 2
+Field comms - 5
+Status display comms - 6
+
+Wake-up message: "AWAKEN"
+
+Communication procedure: Event-based, master-driven
+Central server sends or broadcasts initial message. Field computers, status display computers, etc. respond.
+
+Message Types:
+1) Handshake (Broadcast)
+2) Status Request
+3) Start production Request (to field computer)
+4) Stop production Request (to field computer)
+5) Send current field statuses (to status display)
+6) Shutdown all computers in the network
+7) Request status on previous request
+TBD...
+
+Expected responses:
+1) 
+a) from field computer - HELLO with type (field computer), crop produced, (TBD). Sent with a predesignated delay to prevent network overload
+b) from status displays - HELLO with type (status display). Sent with a predesignated delay to prevent network overload
+TBD...
+
+2)
+a) from field computer - current status of the field (stopped, working, error)
+b) from status display - list of shown fields with their statuses
+TBD...
+
+3) ACK with result (success/failure). In case of failure - reason (if available)
+
+4) ACK with result (success/failure). In case of failure - reason (if available)
+
+5) ACK
+
+6) ACK
+
+6) ACK with result
+
+
+Detailed message templates:
+1) Handshake:
+serialized table:
+{
+    type = "handshake"
+}
+Broadcast to all devices on port 1
+
+2) Status Request:
+serialized table:
+{
+    type = "status request",
+    requestID = <current request ID>
+}
+Sent directly to a specific device or broadcast on ports 1, 5 or 6 (depending on the needs)
+
+3) Start production Request:
+serialized table:
+{
+    type = "production request",
+    amount = <amount>,
+    requestID = <current request ID>
+}
+Sent directly to a specific device OR broadcast to all devices (both cases on port 5)
+providing '0' as amount will result in indefinite production until explicitly stopped
+
+4) Stop production Request:
+serialized table:
+{
+    type = "stop production",
+    requestID = <current request ID>
+}
+Sent directly to a specific device OR broadcast to all devices (both cases on port 5)
+
+5) Send current field statuses:
+serialized table:
+{
+    type = "status update",
+    requestID = <current request ID>,
+    data = {
+        <field-name> = <status>,
+        <field-name> = <status>,
+        ...
+    }
+}
+Sent directly to a specific device OR broadcast to all devices (both cases on port 6)
+
+6) Shutdown all the computers in the network:
+serialized table:
+{
+    type = "shutdown request",
+    requestID = <current request ID>
+}
+Broadcast to all devices on port 1
+
+7) Request status on previous request
+serialized table:
+{
+    type = "request update",
+    requestID = <current request ID>,
+    historicID = <some previous request ID>
+}
+Sent directly to a specific device OR broadcast to all devices (if previous request was broadcast as well) (ports depend on case)
+
+Detailed response templates:
+1) Handshake:
+serialized table:
+{
+    type = "HELLO",
+    device_type = <device type>,
+    crop = <produced crop> (for fields),
+    name = <field/display name>
+}
+Sent directly to the master server on port 5 or 6
+
+2) Status Request:
+serialized table:
+{
+    type = "status",
+    status = <current status>
+}
+Sent directly to master server on port 5 or 6
+
+3) Start production Request:
+serialized table:
+{
+    type = "ACK",
+    requestID = <request for which we're answering>,
+    result = <true/false>,
+    status = <current status>
+}
+Sent directly to master server on port 5
+
+4) Stop production Request:
+serialized table:
+{
+    type = "ACK",
+    requestID = <request for which we're answering>,
+    result = <true/false>,
+    status = <current status>
+}
+Sent directly to master server on port 5
+
+5) Send current field statuses:
+serialized table:
+{
+    type = "ACK",
+    requestID = <request for which we're answering>,
+}
+Sent directly to master server on port 6
+
+6) Shutdown all the computers in the network:
+serialized table:
+{
+    type = "ACK",
+    requestID = <request for which we're answering>,
+}
+Sent directly to the master server on port 5 or 6
+
+7) Request status on previous request
+serialized table:
+{
+    type = "ACK",
+    requestID = <request for which we're answering>,
+    historicID = <the previous request ID>,
+    historicResult = <true/false>
+}
