@@ -44,7 +44,7 @@ local kwlib = require("KWLib")
 local KWLIB_VERSION_MAJOR = "2"
 local KWLIB_VERSION_MINOR = "3"
 -- check if the KWLIB version is compatible with this library
-if kwlib:checkVersionCompat(KWLIB_VERSION_MAJOR, KWLIB_VERSION_MINOR) == false then
+if kwlib:checkVersionCompat(KWLIB_VERSION_MAJOR, KWLIB_VERSION_MINOR) ~= true then
     error("KWLIB version is incompatible with this script, cannot proceed...")
 end
 
@@ -56,7 +56,7 @@ local event         = require("event")
 local VERSION_MAJOR = "0"
 local VERSION_MINOR = "1"
 
-local CONFIG_FILE_PATH = "./usr/IC2_controller_config"
+local CONFIG_FILE_PATH = "/usr/IC2_controller_config"
 local REACTOR_SETTING_PREFIX = "REACTOR_"
 
 local FUEL_SLOTS = {
@@ -80,11 +80,11 @@ local COOLANT_SLOTS = {
 
 
 -- Configurable constants. Change these if needed
-local COOLANT_TRESHOLD              = 0.3   -- lowest durability that stays in the reactor (as fraction of full durability)
+local COOLANT_TRESHOLD              = 0.4   -- lowest durability that stays in the reactor (as fraction of full durability)
 local FUEL_CELLS_AVAILABLE_TRESHOLD = 40    -- lowest number of fresh fuel cells available before we request more to be crafted
 local FUEL_CELLS_REQUEST_BATCH_SIZE = 20    -- amount of fuel cells to request crafting of when below treshold
 local HEAT_TRESHOLD                 = 0.01  -- highest heat with which we can safely operate as fraction of max reactor heat
-local REFRESH_PERIOD                = 1.0   -- period in seconds between reactor inventory checks
+local REFRESH_PERIOD                = 0.5   -- period in seconds between reactor inventory checks
 
 -- constants initialied at startup / config load
 local REACTOR_LIST                  = {}
@@ -112,20 +112,32 @@ local lner = event.listen("interrupted", interrupt_callback)
 -- functions
 local function countAvailableCoolantCells()
     local stacks = PRIMARY_COOLANT_TPOSER.getAllStacks(PRIMARY_COOLANT_TPOSER_SIDE)
-    local count = 0
-    while stack = stacks() do
-        if stack.label == COOLANT_LABEL and stack.damage == 0 then count = count + 1 end
+    local stack = stacks()
+    local slotsWithFreshCells = {}
+    local slot = 1
+    while stack do
+        if stack.label == COOLANT_LABEL and stack.damage == 0 then 
+            slotsWithFreshCells[#slotsWithFreshCells + 1] = slot
+        end
+        slot = slot + 1
+        stack = stacks()
     end
-    return count
+    return slotsWithFreshCells
 end
 
 local function countAvailableFreshFuelRods()
     local stacks = PRIMARY_FUEL_TPOSER.getAllStacks(PRIMARY_FUEL_TPOSER_SIDE)
-    local count = 0
-    while stack = stacks() do
-        if stack.label == COOLANT_LABEL then count = count + stack.size end
+    local stack = stacks()
+    local slotContents = {}
+    while stack do
+        if stack.label == FUEL_LABEL then 
+            slotContents[#slotContents + 1] = stack.size
+        else
+            slotContents[#slotContents + 1] = 0
+        end
+        stack = stacks()
     end
-    return count
+    return slotContents
 end
 
 local function findSlotsToSwap(reactorID)
@@ -133,17 +145,19 @@ local function findSlotsToSwap(reactorID)
     local coolantSlotsToSwap = {}
     local fuelSlotsToSwap = {}
     local currentSlot = 1
-    while stack = reactorContents() do
-        if (stack.label == COOLANT_LABEL and stack.damage >= (1.0 - COOLANT_TRESHOLD)) 
-        or (stack.label = nil and kwlib.general.lookForOccurenceInTable(COOLANT_SLOTS, currentSlot)) 
+    local stack = reactorContents()
+    while stack do
+        if (stack.label == COOLANT_LABEL and stack.damage >= ((1.0 - COOLANT_TRESHOLD)*100)) 
+        or (stack.label == nil and kwlib.general.lookForOccurenceInTable(COOLANT_SLOTS, currentSlot)) 
         then 
             coolantSlotsToSwap[#coolantSlotsToSwap + 1] = currentSlot 
         elseif stack.label == SPENT_FUEL_LABEL 
-        or (stack.label = nil and kwlib.general.lookForOccurenceInTable(FUEL_SLOTS, currentSlot)) 
+        or (stack.label == nil and kwlib.general.lookForOccurenceInTable(FUEL_SLOTS, currentSlot)) 
         then 
             fuelSlotsToSwap[#fuelSlotsToSwap + 1] = currentSlot 
         end
         currentSlot = currentSlot + 1
+        stack = reactorContents()
     end
     return coolantSlotsToSwap, fuelSlotsToSwap
 end
@@ -152,46 +166,87 @@ end
 local function loadConfig()
     local configArray = kwlib.general.config.read(kwlib, CONFIG_FILE_PATH)
 
-    AE2_IF_PROXY = component.proxy(configArray["AE2_IF_ADDRESS"])
-    if AE2_IF_PROXY = nil then return false end
+    AE2_IF_PROXY = component.proxy(configArray["AE2_IF_ADDRESS"].value)
+    if AE2_IF_PROXY == nil then return false end
 
-    FUEL_LABEL       = configArray["FUEL_LABEL"]
-    COOLANT_LABEL    = configArray["COOLANT_LABEL"]
-    SPENT_FUEL_LABEL = configArray["SPENT_FUEL_LABEL"]
+    FUEL_LABEL       = configArray["FUEL_LABEL"].value
+    COOLANT_LABEL    = configArray["COOLANT_LABEL"].value
+    SPENT_FUEL_LABEL = configArray["SPENT_FUEL_LABEL"].value
 
-    PRIMARY_COOLANT_TPOSER        = component.Proxy(configArray["PRIMARY_COOLANT_TPOSER_UUID"])
-    PRIMARY_COOLANT_TPOSER_SIDE   = ConfigArray["PRIMARY_COOLANT_TPOSER_SIDE"]
+    PRIMARY_COOLANT_TPOSER        = component.proxy(configArray["PRIMARY_COOLANT_TPOSER_UUID"].value)
+    PRIMARY_COOLANT_TPOSER_SIDE   = sides[configArray["PRIMARY_COOLANT_TPOSER_SIDE"].value]
 
-    PRIMARY_FUEL_TPOSER        = component.Proxy(configArray["PRIMARY_FUEL_TPOSER_UUID"])
-    PRIMARY_FUEL_TPOSER_SIDE   = ConfigArray["PRIMARY_FUEL_TPOSER_SIDE"]
+    PRIMARY_FUEL_TPOSER        = component.proxy(configArray["PRIMARY_FUEL_TPOSER_UUID"].value)
+    PRIMARY_FUEL_TPOSER_SIDE   = sides[configArray["PRIMARY_FUEL_TPOSER_SIDE"].value]
 
     local reactorNumber = 1
     while configArray[REACTOR_SETTING_PREFIX..reactorNumber] do
         REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber] = {}
+        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["REACTOR_PROXY"] = component.proxy(configArray[REACTOR_SETTING_PREFIX..reactorNumber].value)
 
-        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["FUEL_TPOSER_PROXY"] = component.proxy(configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_FUEL_TPOSER"])
-        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["FUEL_TPOSER_FUEL_SIDE"] = configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_FUEL_TPOSER_FUEL_SIDE"]
-        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["FUEL_TPOSER_REACTOR_SIDE"] = configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_FUEL_TPOSER_REACTOR_SIDE"]
+        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["FUEL_TPOSER_PROXY"] = component.proxy(configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_FUEL_TPOSER"].value)
+        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["FUEL_TPOSER_FUEL_SIDE"] = sides[configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_FUEL_TPOSER_FUEL_SIDE"].value]
+        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["FUEL_TPOSER_REACTOR_SIDE"] = sides[configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_FUEL_TPOSER_REACTOR_SIDE"].value]
 
-        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["COOLANT_TPOSER_PROXY"] = component.proxy(configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_COOLANT_TPOSER"])
-        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["COOLANT_TPOSER_FUEL_SIDE"] = configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_COOLANT_TPOSER_COOLANT_SIDE"]
-        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["COOLANT_TPOSER_REACTOR_SIDE"] = configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_COOLANT_TPOSER_REACTOR_SIDE"]
+        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["COOLANT_TPOSER_PROXY"] = component.proxy(configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_COOLANT_TPOSER"].value)
+        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["COOLANT_TPOSER_COOLANT_SIDE"] = sides[configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_COOLANT_TPOSER_COOLANT_SIDE"].value]
+        REACTOR_LIST[REACTOR_SETTING_PREFIX..reactorNumber]["COOLANT_TPOSER_REACTOR_SIDE"] = sides[configArray[REACTOR_SETTING_PREFIX..reactorNumber.."_COOLANT_TPOSER_REACTOR_SIDE"].value]
 
         reactorNumber = reactorNumber + 1
     end
 end
 
 local function run()
-    local coolantSlotsToSwap = {}, fuelSlotsToSwap = {}
+    local coolantSlotsToSwap = {}
+    local fuelSlotsToSwap = {}
+    local availableCoolantSlots = {}
+    local availableFuelSlots = {}
+    local availableFuelCells = 0
     while running do
         for reactorID, reactorData in pairs(REACTOR_LIST) do
+            availableCoolantSlots = countAvailableCoolantCells()
+            availableFuelSlots = countAvailableFreshFuelRods()
+            availableFuelCells = 0
+            for i, val in ipairs(availableFuelSlots) do availableFuelCells = availableFuelCells + val end
             coolantSlotsToSwap, fuelSlotsToSwap = findSlotsToSwap(reactorID)
-            print("Coolant slots requiring swapping: "..#coolantSlotsToSwap)
-            print("Fuel slots requiring swapping: "..#fuelSlotsToSwap)
+            print("Coolant slots requiring swapping in "..reactorID..": "..#coolantSlotsToSwap)
+            print("Fuel slots requiring swapping in "..reactorID..": "..#fuelSlotsToSwap)
+            print(reactorID.." heat: "..reactorData.REACTOR_PROXY.getHeat())
+            if #coolantSlotsToSwap > #availableCoolantSlots then print("Not enough coolant cells!") 
+            else
+                for index, hotCoolant in ipairs(coolantSlotsToSwap) do
+                    for index, coldCoolant in ipairs(availableCoolantSlots) do
+                        if coldCoolant ~= nil then
+                            if reactorData.COOLANT_TPOSER_PROXY.getStackInSlot(reactorData.COOLANT_TPOSER_REACTOR_SIDE, hotCoolant) ~= nil then
+                                reactorData.COOLANT_TPOSER_PROXY.swap(reactorData.COOLANT_TPOSER_COOLANT_SIDE, reactorData.COOLANT_TPOSER_REACTOR_SIDE, coldCoolant, hotCoolant, true)
+                            else
+                                reactorData.COOLANT_TPOSER_PROXY.transferItem(reactorData.COOLANT_TPOSER_COOLANT_SIDE, reactorData.COOLANT_TPOSER_REACTOR_SIDE, 1, coldCoolant, hotCoolant)
+                            end
+                            availableCoolantSlots[index] = nil
+                            break
+                        end
+                    end
+                end
+            end
+            if #fuelSlotsToSwap > availableFuelCells then print("Not enough fuel cells!")
+            else
+                for index, spentFuel in ipairs(fuelSlotsToSwap) do
+                    for index, freshFuel in ipairs(availableFuelSlots) do
+                        if freshFuel > 0 then
+                            local availableEmptySlot = 26
+                            reactorData.FUEL_TPOSER_PROXY.transferItem(reactorData.FUEL_TPOSER_REACTOR_SIDE, reactorData.FUEL_TPOSER_FUEL_SIDE, 1, spentFuel, availableEmptySlot)
+                            reactorData.FUEL_TPOSER_PROXY.transferItem(reactorData.FUEL_TPOSER_FUEL_SIDE, reactorData.FUEL_TPOSER_REACTOR_SIDE, 1, index, spentFuel)
+                            availableFuelSlots[index] = availableFuelSlots[index] - 1
+                            break
+                        end
+                    end
+                end
+            end
         end
         os.sleep(REFRESH_PERIOD)
     end
 end
 
 print("Reactor controls alpha 0.1\n")
+loadConfig()
 run()
