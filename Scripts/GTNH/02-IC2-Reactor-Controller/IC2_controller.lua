@@ -269,7 +269,7 @@ local function disableReactor(reactorID)
     REACTOR_LIST[reactorID].REDSTONE_CONTROL.setOutput(REACTOR_LIST[reactorID]["REDSTONE_CONTROL_SIDE"], 0)
     REACTOR_LIST[reactorID].STATUS = 0
     local statusDisplayString = reactorID..": "
-    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+    for i=string.len(statusDisplayString), (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]),1 do
         statusDisplayString = statusDisplayString.." "
     end
     statusDisplayString = statusDisplayString..REACTOR_STATUS[0]
@@ -281,7 +281,7 @@ local function enableReactor(reactorID)
     REACTOR_LIST[reactorID].REDSTONE_CONTROL.setOutput(REACTOR_LIST[reactorID]["REDSTONE_CONTROL_SIDE"], 15)
     REACTOR_LIST[reactorID].STATUS = 1
     local statusDisplayString = reactorID..": "
-    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+    for i=string.len(statusDisplayString), (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]),1 do
         statusDisplayString = statusDisplayString.." "
     end
     statusDisplayString = statusDisplayString..REACTOR_STATUS[1]
@@ -293,7 +293,7 @@ local function scramReactor(reactorID)
     REACTOR_LIST[reactorID].STATUS = -1
     printDanger("!!! "..reactorID.." SCRAMmed !!!")
     local statusDisplayString = reactorID..": "
-    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+    for i=string.len(statusDisplayString), (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]),1 do
         statusDisplayString = statusDisplayString.." "
     end
     statusDisplayString = statusDisplayString..REACTOR_STATUS[-1]
@@ -312,7 +312,7 @@ local function resetScram(reactorID)
     REACTOR_LIST[reactorID].STATUS = 0
     printWarning("SCRAM status of "..reactorID.." cleared!")
     local statusDisplayString = reactorID..": "
-    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+    for i=string.len(statusDisplayString), (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]),1 do
         statusDisplayString = statusDisplayString.." "
     end
     statusDisplayString = statusDisplayString..REACTOR_STATUS[0]
