@@ -71,13 +71,14 @@ local WIDTH, HEIGHT = gpu.getResolution()
 
 -- Constants
 local VERSION_MAJOR = "1"
-local VERSION_MINOR = "0"
+local VERSION_MINOR = "1"
 
 local CONFIG_FILE_PATH = "/usr/IC2_controller_config"
 local REACTOR_SETTING_PREFIX = "REACTOR_"
 
 local GUI_REACTOR_STATUS_DISPLAY_ID = "REACTOR_STATUS_DISPLAY"
 local GUI_LOG_DISPLAY_ID            = "LOG_DISPLAY"
+local GUI_REACTOR_STATUS_DISPLAY_WIDTH = 40
 
 local FUEL_SLOTS = {
     2, 3, 4, 6, 7, 9,
@@ -267,21 +268,36 @@ local function disableReactor(reactorID)
     if REACTOR_LIST[reactorID].STATUS == -1 then return false end
     REACTOR_LIST[reactorID].REDSTONE_CONTROL.setOutput(REACTOR_LIST[reactorID]["REDSTONE_CONTROL_SIDE"], 0)
     REACTOR_LIST[reactorID].STATUS = 0
-    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, reactorID.." - "..REACTOR_STATUS[0])
+    local statusDisplayString = reactorID..": "
+    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+        statusDisplayString = statusDisplayString.." "
+    end
+    statusDisplayString = statusDisplayString..REACTOR_STATUS[0]
+    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, statusDisplayString)
 end
 
 local function enableReactor(reactorID)
     if REACTOR_LIST[reactorID].STATUS == -1 then return false end
     REACTOR_LIST[reactorID].REDSTONE_CONTROL.setOutput(REACTOR_LIST[reactorID]["REDSTONE_CONTROL_SIDE"], 15)
     REACTOR_LIST[reactorID].STATUS = 1
-    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, reactorID.." - "..REACTOR_STATUS[1])
+    local statusDisplayString = reactorID..": "
+    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+        statusDisplayString = statusDisplayString.." "
+    end
+    statusDisplayString = statusDisplayString..REACTOR_STATUS[1]
+    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, statusDisplayString)
 end
 
 local function scramReactor(reactorID)
     REACTOR_LIST[reactorID].REDSTONE_CONTROL.setOutput(REACTOR_LIST[reactorID]["REDSTONE_CONTROL_SIDE"], 0)
     REACTOR_LIST[reactorID].STATUS = -1
     printDanger("!!! "..reactorID.." SCRAMmed !!!")
-    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, reactorID.." - "..REACTOR_STATUS[-1])
+    local statusDisplayString = reactorID..": "
+    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+        statusDisplayString = statusDisplayString.." "
+    end
+    statusDisplayString = statusDisplayString..REACTOR_STATUS[-1]
+    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, statusDisplayString)
 end
 
 local function resetScram(reactorID)
@@ -295,7 +311,12 @@ local function resetScram(reactorID)
     end
     REACTOR_LIST[reactorID].STATUS = 0
     printWarning("SCRAM status of "..reactorID.." cleared!")
-    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, reactorID.." - "..REACTOR_STATUS[0])
+    local statusDisplayString = reactorID..": "
+    for i=string.len(statusDisplayString); (GUI_REACTOR_STATUS_DISPLAY_WIDTH-4)-string.len(REACTOR_STATUS[0]);1 do
+        statusDisplayString = statusDisplayString.." "
+    end
+    statusDisplayString = statusDisplayString..REACTOR_STATUS[0]
+    gui:changeItemContentsInAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, statusDisplayString)
     return true
 end
 
@@ -467,12 +488,12 @@ local reactorHandlerThread = thread.create(reactorHandlerThreadFunc)
 -- add custom keyUp handler
 gui:registerEventHandler("key_up", handleKeyUp, "CustomKeyUp")
 -- add reactor status display
-gui:addObject("AutoScrollableDisplayList", GUI_REACTOR_STATUS_DISPLAY_ID, 1, 1, 40, gui.HEIGHT, "thick", "slim", true, 1, 20)
+gui:addObject("AutoScrollableDisplayList", GUI_REACTOR_STATUS_DISPLAY_ID, 1, 1, GUI_REACTOR_STATUS_DISPLAY_WIDTH, gui.HEIGHT, "thick", "slim", true, 1, 20)
 for reactorID in pairs(REACTOR_LIST) do
-    gui:addItemToAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, reactorID.." - OFFLINE", reactorStatusColorDisplay)
+    gui:addItemToAutoScrollableDisplayList(GUI_REACTOR_STATUS_DISPLAY_ID, reactorID, reactorID..": OFFLINE", reactorStatusColorDisplay)
 end
 -- add log display
-gui:addObject("ScrollableTextDisplay", GUI_LOG_DISPLAY_ID, 41, 1, gui.WIDTH-40, gui.HEIGHT, "thick", getLog)
+gui:addObject("ScrollableTextDisplay", GUI_LOG_DISPLAY_ID, GUI_REACTOR_STATUS_DISPLAY_WIDTH+1, 1, gui.WIDTH-GUI_REACTOR_STATUS_DISPLAY_WIDTH, gui.HEIGHT, "thick", getLog)
 
 -- run the user input loop
 gui.run(gui)
