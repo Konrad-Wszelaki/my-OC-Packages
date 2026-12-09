@@ -17,10 +17,10 @@ local kwlib         = require("KWLib")
 -- actual library starts here
 local GUI = {}
 GUI.VERSION_MAJOR = "2"
-GUI.VERSION_MINOR = "3"
+GUI.VERSION_MINOR = "4"
 
 GUI.KWLIB_VERSION_MAJOR = "2"
-GUI.KWLIB_VERSION_MINOR = "2"
+GUI.KWLIB_VERSION_MINOR = "3"
 -- check if the KWLIB version is compatible with this library
 if kwlib:checkVersionCompat(GUI.KWLIB_VERSION_MAJOR, GUI.KWLIB_VERSION_MINOR) == false then
     error("KWLIB version is incompatible with the GUI library, cannot proceed...")
@@ -961,6 +961,46 @@ function GUI.drawSymbolArray(self, objects, ID)
     return true
 end
 
+function GUI.drawScrollableTextDisplay(self, objects, ID)
+    if objects[ID].visible == true then
+        local FGColor, BGColor = self.colors.COLOR_general_fg, self.colors.COLOR_general_bg
+        gpu.setForeground(FGColor)
+        gpu.setBackground(BGColor)
+
+        local x, y, w, h = self:drawBorderAndGetDimensions(objects, ID)
+        self:clearArea(x, y, w, h)
+
+        local contents = objects[ID].contents
+        if objects[ID].customContentFunction ~= nil then contents = objects[ID].customContentFunction() end
+        local index = #contents - objects[ID].position
+
+        gpu.setForeground(self.colors.COLOR_list_scroll_fg)
+
+        if objects[ID].position < #contents then gpu.setBackground(self.colors.COLOR_list_scroll_active_bg) else gpu.setBackground(self.colors.COLOR_list_scroll_inactive_bg) end
+        gpu.set(x + math.floor((w-string.len(objects[ID].upText))/2), y, objects[ID].upText)
+
+        if objects[ID].position > 0 then gpu.setBackground(self.colors.COLOR_list_scroll_active_bg) else gpu.setBackground(self.colors.COLOR_list_scroll_inactive_bg) end
+        gpu.set(x + math.floor((w-string.len(objects[ID].downText))/2), y+(h-1), objects[ID].downText)
+
+        y = y + 1
+        h = h - 2
+
+        local yPos = y + h - 1
+        while yPos >= y and index > 0 do
+            if contents[index].FGColor then gpu.setForeground(contents[index].FGColor) else gpu.setForeground(FGColor) end
+            if contents[index].BGColor then gpu.setBackground(contents[index].BGColor) else gpu.setBackground(BGColor) end
+            local substrings = kwlib.strings.splitStringIntoLines(kwlib, contents[index].text, w)
+            for substringNumber = #substrings, 1, -1 do
+                gpu.set(x, yPos, substrings[substringNumber])
+                yPos = yPos - 1
+            end
+            index = index - 1
+        end
+        return true
+    end
+    return false
+end
+
 function GUI.redraw(self)
     self:clearScreen()
 
@@ -999,6 +1039,10 @@ function GUI.redraw(self)
         end
         if self.objects[i].type == "InfoBox" then
             self:drawInfoBox(self.objects, i)
+            goto continue
+        end
+        if self.objects[i].type == "ScrollableTextDisplay" then
+            self:drawScrollableTextDisplay(self.objects, i)
             goto continue
         end
         if string.sub(self.objects[i].type, 1, 6) == "Custom" then
@@ -1361,9 +1405,11 @@ function GUI.changeItemContentsInAutoScrollableDisplayList(self, listID, itemID,
     for i = 1, #self.objects do
         if self.objects[i].type == "AutoScrollableDisplayList" then
             if self.objects[i].ID == listID then
-                for j = 1, self.objects[i].elements do
-                    if self.objects[i].elements[j].ID == itemID then self.objects[i].elements[j].content = newItemContents end
-                    return true
+                for j = 1, #self.objects[i].elements do
+                    if self.objects[i].elements[j].ID == itemID then 
+                        self.objects[i].elements[j].content = newItemContents 
+                        return true
+                    end
                 end
             end
         end
@@ -1431,6 +1477,51 @@ function GUI.setSymbolInSymbolArray(self, objects, symbolArrayID, xPos, yPos, sy
                 objects[i].array[yPos][xPos] = symbol
                 return true
             end
+        end
+    end
+    return false
+end
+
+function GUI.createScrollableTextDisplay(self, scrollableTextDisplayID, xPos, yPos, width, height, borderStyle, customContentsFunc)
+    local newScrollableTextDisplay = {}
+
+    newScrollableTextDisplay.type = "ScrollableTextDisplay"
+    newScrollableTextDisplay.visible = true
+    newScrollableTextDisplay.ID = scrollableTextDisplayID
+    newScrollableTextDisplay.x = xPos
+    newScrollableTextDisplay.y = yPos
+    newScrollableTextDisplay.w = width
+    newScrollableTextDisplay.h = height
+    newScrollableTextDisplay.borderStyle = borderStyle
+    newScrollableTextDisplay.contents = {}
+    newScrollableTextDisplay.customContentFunction = customContentsFunc
+
+    newScrollableTextDisplay.upText   =  "/\\/\\ SCROLL UP /\\ /\\"
+    newScrollableTextDisplay.upScrollActive = false
+    newScrollableTextDisplay.downText = "\\/\\/ SCROLL DOWN \\/\\/"
+    newScrollableTextDisplay.downScrollActive = false
+    newScrollableTextDisplay.scrollable = false
+    newScrollableTextDisplay.position = 0
+    newScrollableTextDisplay.items = {}
+
+    return newScrollableTextDisplay
+end
+
+function GUI.getScrollableTextDisplayContents(self, scrollableTextDisplayID)
+    for i=#self.objects, 1, -1 do
+        if self.objects[i].type == "ScrollableTextDisplay" and self.objects[i].ID == scrollableTextDisplayID then
+            if self.objects[i].customContentFunction ~= nil then return self.objects[i].customContentFunction() end
+            return self.objects[i].contents
+        end
+    end
+    return false
+end
+
+function GUI.setScrollableTextDisplayContents(self, scrollableTextDisplayID, newContents)
+    for i=#self.objects, 1, -1 do
+        if self.objects[i].type == "ScrollableTextDisplay" and self.objects[i].ID == scrollableTextDisplayID then
+            self.objects[i].contents = newContents
+            return true
         end
     end
     return false
@@ -1520,6 +1611,10 @@ function GUI.addObject(self, objectType, ...)
     end
     if objectType == "SymbolArray" then
         table.insert(self.objects, self:createSymbolArray(...))
+        return true
+    end
+    if objectType == "ScrollableTextDisplay" then
+        table.insert(self.objects, self:createScrollableTextDisplay(...))
         return true
     end
     if string.sub(objectType, 1, 6) == "Custom" then
@@ -1748,6 +1843,19 @@ function GUI.removeSymbolArray(self, symbolArrayID)
     return false
 end
 
+function GUI.removeScrollableTextDisplay(self, scrollableTextDisplayID)
+    for i=#self.objects, 1, -1 do
+        if self.objects[i].type == "ScrollableTextDisplay" then
+            if self.objects[i].ID == scrollableTextDisplayID then
+                if self.objects[i].onDelete then self.objects[i].onDelete(self, self.objects[i]) end
+                table.remove(self.objects, i)
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function GUI.removeObject(self, objectType, ...)
 
     if objectType == "SelectList" then
@@ -1779,6 +1887,9 @@ function GUI.removeObject(self, objectType, ...)
     end
     if objectType == "SymbolArray" then
         return self:removeSymbolArray(...)
+    end
+    if objectType == "ScrollableTextDisplay" then
+        return self:removeScrollableTextDisplay(...)
     end
     if string.sub(objectType, 1, 6) == "Custom" then
         return self:removeCustomObject(objectType, ...)
@@ -1851,6 +1962,28 @@ function GUI.clickOnInfoBox(self, objects, ID, ...)
     if self:checkIfWithinObjectBoundary(xPos, yPos, objects[ID].content[1]) then
         return self:pressButton(objects[ID].content, 1, self, objects, objects[ID].ID)
     end
+    return false
+end
+
+function GUI.clickOnScrollableTextDisplay(self, objects, ID, ...)
+    local args = {...}
+    local xPos = args[2]
+    local yPos = args[3]
+
+    if yPos == objects[ID].y or ((objects[ID].borderStyle == "slim" or objects[ID].borderStyle == "thick") and yPos == objects[ID].y + 1) then
+        local contents = objects[ID].contents
+        if objects[ID].customContentFunction then contents = objects[ID].customContentFunction() end
+        if objects[ID].position < #contents then
+            objects[ID].position = objects[ID].position + 1
+            return true
+        end
+    end
+    if yPos == objects[ID].y + objects[ID].h - 1 or ((objects[ID].borderStyle == "slim" or objects[ID].borderStyle == "thick") and yPos == objects[ID].y + objects[ID].h - 2)  then
+        if objects[ID].position > 0 then 
+            objects[ID].position = objects[ID].position - 1
+            return true
+        end
+    end 
     return false
 end
 
@@ -2049,6 +2182,11 @@ function GUI.handleClick(self, ...)
                 end
                 if self.objects[i].type == "InfoBox" then
                     if self:clickOnInfoBox(self.objects, i, ...) == true then
+                        return true
+                    end
+                end
+                if self.objects[i].type == "ScrollableTextDisplay" then
+                    if self:clickOnScrollableTextDisplay(self.objects, i, ...) == true then
                         return true
                     end
                 end
